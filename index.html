@@ -472,22 +472,43 @@
         const posTags = ["【过去·蓄能根基】", "【现在·破局节点】", "【未来·终局辉煌】"];
         let availableDeckPromise = null;
 
-        function canLoadImage(src) {
-            return new Promise(resolve => {
-                const img = new Image();
-                img.onload = () => resolve(true);
-                img.onerror = () => resolve(false);
-                img.src = src;
-            });
+        async function cardAssetExists(src, timeoutMs = 2500) {
+            if (window.location.protocol === 'file:' || !window.fetch || !window.AbortController) {
+                return true;
+            }
+
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                const response = await fetch(src, {
+                    method: 'HEAD',
+                    cache: 'no-store',
+                    signal: controller.signal
+                });
+                return response.ok;
+            } catch (error) {
+                console.warn("Asset check skipped:", src, error);
+                return true;
+            } finally {
+                clearTimeout(timer);
+            }
         }
 
         function getAvailableTarotDeck() {
             if (!availableDeckPromise) {
                 availableDeckPromise = Promise.all(
-                    tarotDeck.map(async card => await canLoadImage(card.image) ? card : null)
+                    tarotDeck.map(async card => await cardAssetExists(card.image) ? card : null)
                 ).then(cards => cards.filter(Boolean));
             }
             return availableDeckPromise;
+        }
+
+        function safePlay(soundFn) {
+            try {
+                soundFn();
+            } catch (error) {
+                console.warn("Audio skipped:", error);
+            }
         }
 
         async function startDivination() {
@@ -497,18 +518,13 @@
                 return;
             }
 
-            // 触发古磬音效
-            playGongSound();
-
-            document.getElementById('qArea').style.opacity = '0.3';
-            document.getElementById('qArea').style.pointerEvents = 'none';
             document.getElementById('interpPanel').style.display = 'none';
 
             const status = document.getElementById('statusMsg');
             status.style.opacity = '1';
-            status.innerText = "✦ 正在感应星空能量，洗牌抽离中... ✦";
+            status.innerText = "✦ 正在确认牌面能量... ✦";
 
-            const availableDeck = await getAvailableTarotDeck();
+            const availableDeck = await getAvailableTarotDeck().catch(() => []);
             if (availableDeck.length < 3) {
                 status.style.opacity = '0';
                 document.getElementById('qArea').style.opacity = '1';
@@ -517,10 +533,17 @@
                 return;
             }
 
+            // 触发古磬音效
+            safePlay(playGongSound);
+
+            document.getElementById('qArea').style.opacity = '0.3';
+            document.getElementById('qArea').style.pointerEvents = 'none';
+            status.innerText = "✦ 正在感应星空能量，洗牌抽离中... ✦";
+
             // 洗牌刷刷音效
             let shuffleCount = 0;
             const shuffleInterval = setInterval(() => {
-                playShuffleSound();
+                safePlay(playShuffleSound);
                 shuffleCount++;
                 if(shuffleCount >= 5) clearInterval(shuffleInterval);
             }, 200);
@@ -544,7 +567,7 @@
                         <div class="card-face card-front">
                             <div class="card-top-title">TAROT · ${card.num}</div>
                             <div class="card-svg-box">
-                                <img class="tarot-art" src="${card.image}" alt="${card.nameCn} ${card.nameEn}">
+                                <img class="tarot-art" src="${card.image}" alt="${card.nameCn} ${card.nameEn}" loading="eager">
                             </div>
                             <div class="card-bottom-info">
                                 <div class="card-name-cn">${card.nameCn}</div>
@@ -568,7 +591,7 @@
                 status.innerText = "✦ 展现神圣经典牌面... ✦";
                 picked.forEach((_, i) => {
                     setTimeout(() => {
-                        playFlipChime();
+                        safePlay(playFlipChime);
                         document.getElementById(`card-inner-${i}`).classList.add('flipped');
                     }, i * 600);
                 });
@@ -582,7 +605,7 @@
         }
 
         function manualFlip(idx) {
-            playFlipChime();
+            safePlay(playFlipChime);
             document.getElementById(`card-inner-${idx}`).classList.toggle('flipped');
         }
 
