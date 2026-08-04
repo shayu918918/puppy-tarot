@@ -51,10 +51,11 @@
 
         h1.main-title {
             font-size: 2.2rem;
-            letter-spacing: 8px;
+            letter-spacing: 0.22em;
             color: var(--gold-light);
             text-shadow: 0 0 15px rgba(201, 160, 80, 0.5);
             margin-bottom: 6px;
+            white-space: nowrap;
         }
 
         .subtitle {
@@ -175,8 +176,9 @@
         /* 线上塔罗牌背纹 */
         .card-back {
             background:
-                linear-gradient(rgba(10, 4, 18, 0.18), rgba(10, 4, 18, 0.18)),
-                url("https://upload.wikimedia.org/wikipedia/commons/thumb/8/8e/Tarot_nouveau_-_Grimaud_-_1898_-_Back_side.jpg/500px-Tarot_nouveau_-_Grimaud_-_1898_-_Back_side.jpg") center / cover;
+                radial-gradient(circle at center, rgba(201, 160, 80, 0.28) 0 2px, transparent 3px 18px),
+                repeating-linear-gradient(45deg, rgba(201, 160, 80, 0.16) 0 2px, transparent 2px 18px),
+                radial-gradient(circle, #24113a 0%, #0a0412 100%);
             display: flex;
             align-items: center;
             justify-content: center;
@@ -321,6 +323,9 @@
         }
 
         @media (max-width: 600px) {
+            .main-container { padding: 28px 16px; }
+            h1.main-title { font-size: 1.65rem; letter-spacing: 0.08em; }
+            .subtitle { font-size: 0.72rem; letter-spacing: 1px; }
             .card-container { width: 105px; height: 185px; }
             .card-svg-box { height: 100px; }
             .card-name-cn { font-size: 0.8rem; }
@@ -334,7 +339,7 @@
     <canvas id="starCanvas"></canvas>
 
     <div class="main-container">
-        <h1 class="main-title">小 狗 塔 罗 牌</h1>
+        <h1 class="main-title">小狗塔罗牌</h1>
         <p class="subtitle">PAST · PRESENT · FUTURE</p>
 
         <div class="question-area" id="qArea">
@@ -438,14 +443,14 @@
             });
         }
 
-        // --- 2. 线上经典牌组定义 ---
+        // --- 2. 本地经典牌组定义 ---
         const tarotImages = {
-            sun: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/17/RWS_Tarot_19_Sun.jpg/500px-RWS_Tarot_19_Sun.jpg",
-            star: "https://upload.wikimedia.org/wikipedia/commons/thumb/d/db/RWS_Tarot_17_Star.jpg/500px-RWS_Tarot_17_Star.jpg",
-            world: "https://upload.wikimedia.org/wikipedia/commons/thumb/f/ff/RWS_Tarot_21_World.jpg/500px-RWS_Tarot_21_World.jpg",
-            magician: "https://upload.wikimedia.org/wikipedia/commons/thumb/d/de/RWS_Tarot_01_Magician.jpg/500px-RWS_Tarot_01_Magician.jpg",
-            fool: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/90/RWS_Tarot_00_Fool.jpg/500px-RWS_Tarot_00_Fool.jpg",
-            wheel: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/RWS_Tarot_10_Wheel_of_Fortune.jpg/500px-RWS_Tarot_10_Wheel_of_Fortune.jpg"
+            sun: "assets/cards/sun.png",
+            star: "assets/cards/star.png",
+            world: "assets/cards/world.png",
+            magician: "assets/cards/magician.png",
+            fool: "assets/cards/fool.png",
+            wheel: "assets/cards/wheel.png"
         };
 
         const tarotDeck = [
@@ -465,8 +470,27 @@
 
         // --- 3. 交互与动画流程 ---
         const posTags = ["【过去·蓄能根基】", "【现在·破局节点】", "【未来·终局辉煌】"];
+        let availableDeckPromise = null;
 
-        function startDivination() {
+        function canLoadImage(src) {
+            return new Promise(resolve => {
+                const img = new Image();
+                img.onload = () => resolve(true);
+                img.onerror = () => resolve(false);
+                img.src = src;
+            });
+        }
+
+        function getAvailableTarotDeck() {
+            if (!availableDeckPromise) {
+                availableDeckPromise = Promise.all(
+                    tarotDeck.map(async card => await canLoadImage(card.image) ? card : null)
+                ).then(cards => cards.filter(Boolean));
+            }
+            return availableDeckPromise;
+        }
+
+        async function startDivination() {
             const q = document.getElementById('qInput').value.trim();
             if(!q) {
                 alert("请先写下你心中的疑惑或美好的心愿。");
@@ -484,6 +508,15 @@
             status.style.opacity = '1';
             status.innerText = "✦ 正在感应星空能量，洗牌抽离中... ✦";
 
+            const availableDeck = await getAvailableTarotDeck();
+            if (availableDeck.length < 3) {
+                status.style.opacity = '0';
+                document.getElementById('qArea').style.opacity = '1';
+                document.getElementById('qArea').style.pointerEvents = 'auto';
+                alert("可用牌面不足 3 张，请确认 assets/cards 文件夹已上传完整。");
+                return;
+            }
+
             // 洗牌刷刷音效
             let shuffleCount = 0;
             const shuffleInterval = setInterval(() => {
@@ -496,7 +529,7 @@
             spreadArea.innerHTML = '';
 
             // 随机抽取 3 张
-            const picked = [...tarotDeck].sort(() => Math.random() - 0.5).slice(0, 3);
+            const picked = [...availableDeck].sort(() => Math.random() - 0.5).slice(0, 3);
 
             picked.forEach((card, idx) => {
                 const box = document.createElement('div');
@@ -511,7 +544,7 @@
                         <div class="card-face card-front">
                             <div class="card-top-title">TAROT · ${card.num}</div>
                             <div class="card-svg-box">
-                                <img class="tarot-art" src="${card.image}" alt="${card.nameCn} ${card.nameEn}" referrerpolicy="no-referrer">
+                                <img class="tarot-art" src="${card.image}" alt="${card.nameCn} ${card.nameEn}">
                             </div>
                             <div class="card-bottom-info">
                                 <div class="card-name-cn">${card.nameCn}</div>
